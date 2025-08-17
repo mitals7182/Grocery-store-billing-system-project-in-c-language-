@@ -1,0 +1,248 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+struct Item {
+    int id;
+    char name[30];
+    float price;
+    int stock;
+};
+
+struct Cart {
+    int id;
+    char name[30];
+    float price;
+    int qty;
+    float total;
+};
+
+// Function Prototypes
+void menu();
+void addItem();
+void listItems();
+void updateItem();
+void deleteItem();
+void createBill();
+void viewBills();
+
+FILE *fp;
+
+// ===================== MAIN MENU =====================
+void menu() {
+    int choice;
+    do {
+        printf("\n====== Grocery Store Billing System ======\n");
+        printf("1. Add Item\n");
+        printf("2. List Items\n");
+        printf("3. Update Item\n");
+        printf("4. Delete Item\n");
+        printf("5. Create Customer Bill\n");
+        printf("6. View All Bills\n");
+        printf("0. Exit\n");
+        printf("Enter choice: ");
+        scanf("%d", &choice);
+
+        switch(choice) {
+            case 1: addItem(); break;
+            case 2: listItems(); break;
+            case 3: updateItem(); break;
+            case 4: deleteItem(); break;
+            case 5: createBill(); break;
+            case 6: viewBills(); break;
+            case 0: printf("Exiting program...\n"); break;
+            default: printf("Invalid choice! Try again.\n");
+        }
+    } while(choice != 0);
+}
+
+// ===================== ADD ITEM =====================
+void addItem() {
+    struct Item it;
+    fp = fopen("inventory.dat", "ab");
+    if(fp == NULL) {
+        printf("Error opening file!\n");
+        return;
+    }
+    printf("Enter Item ID: "); scanf("%d", &it.id);
+    printf("Enter Item Name: "); scanf("%s", it.name);
+    printf("Enter Price: "); scanf("%f", &it.price);
+    printf("Enter Stock: "); scanf("%d", &it.stock);
+
+    fwrite(&it, sizeof(it), 1, fp);
+    fclose(fp);
+    printf("Item added successfully!\n");
+}
+
+// ===================== LIST ITEMS =====================
+void listItems() {
+    struct Item it;
+    fp = fopen("inventory.dat", "rb");
+    if(fp == NULL) {
+        printf("No inventory file found!\n");
+        return;
+    }
+    printf("\n---- Inventory ----\n");
+    printf("ID\tName\tPrice\tStock\n");
+    while(fread(&it, sizeof(it), 1, fp)) {
+        printf("%d\t%s\t%.2f\t%d\n", it.id, it.name, it.price, it.stock);
+    }
+    fclose(fp);
+}
+
+// ===================== UPDATE ITEM =====================
+void updateItem() {
+    struct Item it;
+    int id, found=0;
+    FILE *ft;
+    fp = fopen("inventory.dat", "rb");
+    ft = fopen("temp.dat", "wb");
+
+    printf("Enter Item ID to update: ");
+    scanf("%d", &id);
+
+    while(fread(&it, sizeof(it), 1, fp)) {
+        if(it.id == id) {
+            found = 1;
+            printf("Enter new Name: "); scanf("%s", it.name);
+            printf("Enter new Price: "); scanf("%f", &it.price);
+            printf("Enter new Stock: "); scanf("%d", &it.stock);
+        }
+        fwrite(&it, sizeof(it), 1, ft);
+    }
+    fclose(fp); fclose(ft);
+    remove("inventory.dat");
+    rename("temp.dat", "inventory.dat");
+
+    if(found) printf("Item updated!\n");
+    else printf("Item not found!\n");
+}
+
+// ===================== DELETE ITEM =====================
+void deleteItem() {
+    struct Item it;
+    int id, found=0;
+    FILE *ft;
+    fp = fopen("inventory.dat", "rb");
+    ft = fopen("temp.dat", "wb");
+
+    printf("Enter Item ID to delete: ");
+    scanf("%d", &id);
+
+    while(fread(&it, sizeof(it), 1, fp)) {
+        if(it.id != id) {
+            fwrite(&it, sizeof(it), 1, ft);
+        } else {
+            found = 1;
+        }
+    }
+    fclose(fp); fclose(ft);
+    remove("inventory.dat");
+    rename("temp.dat", "inventory.dat");
+
+    if(found) printf("Item deleted!\n");
+    else printf("Item not found!\n");
+}
+
+// ===================== CREATE BILL =====================
+void createBill() {
+    struct Item it;
+    struct Cart cart[50];
+    int n=0, qty, id, found;
+    float subtotal=0, tax, grandTotal;
+    char choice;
+
+    FILE *billFile = fopen("bills.txt", "a");
+    fp = fopen("inventory.dat", "rb+");
+
+    if(fp == NULL) {
+        printf("No inventory found!\n");
+        return;
+    }
+
+    do {
+        listItems();
+        printf("Enter Item ID to purchase: ");
+        scanf("%d", &id);
+        printf("Enter quantity: ");
+        scanf("%d", &qty);
+
+        rewind(fp);
+        found = 0;
+        while(fread(&it, sizeof(it), 1, fp)) {
+            if(it.id == id && it.stock >= qty) {
+                found = 1;
+                strcpy(cart[n].name, it.name);
+                cart[n].id = it.id;
+                cart[n].price = it.price;
+                cart[n].qty = qty;
+                cart[n].total = it.price * qty;
+                subtotal += cart[n].total;
+
+                it.stock -= qty;
+                fseek(fp, -sizeof(it), SEEK_CUR);
+                fwrite(&it, sizeof(it), 1, fp);
+                n++;
+                break;
+            }
+        }
+        if(!found) printf("Item not available or insufficient stock!\n");
+
+        printf("Add more items? (y/n): ");
+        scanf(" %c", &choice);
+    } while(choice=='y' || choice=='Y');
+
+    fclose(fp);
+
+    // Print Bill
+    printf("\n========= CUSTOMER BILL =========\n");
+    fprintf(billFile, "\n========= CUSTOMER BILL =========\n");
+
+    printf("ID\tName\tPrice\tQty\tTotal\n");
+    fprintf(billFile, "ID\tName\tPrice\tQty\tTotal\n");
+
+    for(int i=0; i<n; i++) {
+        printf("%d\t%s\t%.2f\t%d\t%.2f\n", cart[i].id, cart[i].name, cart[i].price, cart[i].qty, cart[i].total);
+        fprintf(billFile, "%d\t%s\t%.2f\t%d\t%.2f\n", cart[i].id, cart[i].name, cart[i].price, cart[i].qty, cart[i].total);
+    }
+
+    tax = subtotal * 0.05;
+    grandTotal = subtotal + tax;
+
+    printf("-----------------------------------\n");
+    printf("Subtotal: %.2f\n", subtotal);
+    printf("Tax (5%%): %.2f\n", tax);
+    printf("Grand Total: %.2f\n", grandTotal);
+
+    fprintf(billFile, "-----------------------------------\n");
+    fprintf(billFile, "Subtotal: %.2f\n", subtotal);
+    fprintf(billFile, "Tax (5%%): %.2f\n", tax);
+    fprintf(billFile, "Grand Total: %.2f\n", grandTotal);
+
+    time_t t; time(&t);
+    fprintf(billFile, "\nDate/Time: %s\n", ctime(&t));
+
+    fclose(billFile);
+}
+
+// ===================== VIEW BILLS =====================
+void viewBills() {
+    char ch;
+    FILE *billFile = fopen("bills.txt", "r");
+    if(billFile == NULL) {
+        printf("No bills found!\n");
+        return;
+    }
+    printf("\n==== All Bills ====\n");
+    while((ch=fgetc(billFile))!=EOF) {
+        putchar(ch);
+    }
+    fclose(billFile);
+}
+
+// ===================== MAIN =====================
+int main() {
+    menu();
+    return 0;
+}
